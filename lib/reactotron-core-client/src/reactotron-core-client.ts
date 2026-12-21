@@ -319,7 +319,8 @@ export class ReactotronImpl
 
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null
-      if (this.connected) {
+      // a socket that is connecting or open needs no replacement; opening another leaks it
+      if (this.connected && !(this.socket && this.socket.readyState <= SOCKET_OPEN)) {
         this.connect()
       }
     }, this.options.reconnectDelay)

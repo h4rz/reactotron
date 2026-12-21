@@ -96,3 +96,24 @@ test("works without an AsyncStorage handler", async () => {
   expect(first).toBeTruthy()
   expect(second).toBe(first)
 })
+
+test("gives same-model devices different fallback ids", async () => {
+  const first = await getClientId(buildAsyncStorage() as any, "app")
+  __resetClientIdForTests()
+  const second = await getClientId(buildAsyncStorage() as any, "app")
+
+  // the server evicts a client when another arrives with its id
+  expect(first).toMatch(/^device-derived-id-/)
+  expect(second).not.toBe(first)
+})
+
+test("persists the fallback id so restarts keep it", async () => {
+  const asyncStorage = buildAsyncStorage()
+
+  const clientId = await getClientId(asyncStorage as any, "app")
+  await Promise.resolve()
+
+  expect(asyncStorage.store.get("@REACTOTRON/clientId")).toBe(clientId)
+  __resetClientIdForTests()
+  await expect(getClientId(asyncStorage as any, "app")).resolves.toBe(clientId)
+})

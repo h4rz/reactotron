@@ -95,3 +95,34 @@ test("flushes the queue through the socket that is actually open", async () => {
   // the intro reached the live socket
   expect(sockets[0].send).toHaveBeenCalled()
 })
+
+test("a reconnect timer does not replace a socket that opened in the meantime", () => {
+  jest.useFakeTimers()
+  try {
+    const sockets: any[] = []
+    const client = createClient({
+      createSocket: () => {
+        const socket = { ...buildSocket(), readyState: 0 }
+        sockets.push(socket)
+        return socket as any
+      },
+      reconnect: true,
+      reconnectDelay: 10,
+      getClientId: () => deferred<string>().promise,
+    })
+
+    client.connect()
+    // sent while connecting: queued, and a reconnect is scheduled
+    client.send("log" as any, { level: "info", message: "while connecting" } as any, false)
+    expect((client as any).reconnectTimer).not.toBeNull()
+
+    sockets[0].readyState = 1
+    sockets[0].onopen()
+    jest.advanceTimersByTime(10)
+
+    // the open socket stays; no second one is created
+    expect(sockets).toHaveLength(1)
+  } finally {
+    jest.useRealTimers()
+  }
+})

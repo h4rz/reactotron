@@ -406,6 +406,8 @@ export class ReactotronImpl
 
     // fires when we disconnect
     const onClose = () => {
+      // a replaced socket going away says nothing about the current one
+      if (socket !== this.socket) return
       this.isReady = false
       // trigger our disconnect handler
       onDisconnect && onDisconnect()
@@ -417,6 +419,7 @@ export class ReactotronImpl
     }
 
     const onError = (error?: unknown) => {
+      if (socket !== this.socket) return
       this.isReady = false
       this.logReconnect(`WebSocket error while connecting to ${socketPath}: ${String(error)}`)
       // Not every implementation follows an error with a close event, and

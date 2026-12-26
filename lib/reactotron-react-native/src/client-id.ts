@@ -28,8 +28,11 @@ export async function getClientIdWithFallback(
   // an assigned id whose write has not settled yet still identifies this client
   if (cachedClientId) return cachedClientId
 
-  cachedClientId = buildFallbackId()
-  return cachedClientId
+  // same-model devices derive the same id, and the server drops the older client when a
+  // second one arrives with it, so make the id unique to this install and keep it
+  const uniqueId = `${buildFallbackId()}-${Math.random().toString(36).slice(2, 10)}`
+  setClientIdWithStorage(asyncStorageHandler, uniqueId).catch(() => {})
+  return uniqueId
 }
 
 export async function setClientIdWithStorage(

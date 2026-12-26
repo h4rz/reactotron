@@ -95,3 +95,61 @@ test("flushes the queue through the socket that is actually open", async () => {
   // the intro reached the live socket
   expect(sockets[0].send).toHaveBeenCalled()
 })
+
+test("a reconnect timer does not replace a socket that opened in the meantime", () => {
+  jest.useFakeTimers()
+  try {
+    const sockets: any[] = []
+    const client = createClient({
+      createSocket: () => {
+        const socket = { ...buildSocket(), readyState: 0 }
+        sockets.push(socket)
+        return socket as any
+      },
+      reconnect: true,
+      reconnectDelay: 10,
+      getClientId: () => deferred<string>().promise,
+    })
+
+    client.connect()
+    // sent while connecting: queued, and a reconnect is scheduled
+    client.send("log" as any, { level: "info", message: "while connecting" } as any, false)
+    expect((client as any).reconnectTimer).not.toBeNull()
+
+    sockets[0].readyState = 1
+    sockets[0].onopen()
+    jest.advanceTimersByTime(10)
+
+    // the open socket stays; no second one is created
+    expect(sockets).toHaveLength(1)
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test("a replaced socket closing or failing does not silence the current one", () => {
+  const sockets: any[] = []
+  const client = createClient({
+    createSocket: () => {
+      const socket = buildSocket()
+      sockets.push(socket)
+      return socket as any
+    },
+    getClientId: () => deferred<string>().promise,
+  })
+
+  // connect() called twice, e.g. when Fast Refresh re-runs the config
+  client.connect()
+  sockets[0].onopen()
+  client.connect()
+  sockets[1].onopen()
+
+  // the server drops the older socket because both share a client id
+  sockets[0].onerror(new Error("replaced"))
+  sockets[0].onclose()
+  client.send("log" as any, { level: "info", message: "still here" } as any, false)
+
+  expect((client as any).isReady).toBe(true)
+  expect((client as any).reconnectTimer).toBeNull()
+  expect(sockets[1].send).toHaveBeenCalledTimes(1)
+})
